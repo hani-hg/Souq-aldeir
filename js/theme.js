@@ -22,6 +22,7 @@
     setTheme(root.dataset.theme === 'dark' ? 'light' : 'dark');
   };
 
-  setTheme(localStorage.getItem(STORAGE_KEY) === 'dark' ? 'dark' : 'light', false);
+  const savedTheme = localStorage.getItem(STORAGE_KEY);
+  setTheme(savedTheme === 'light' ? 'light' : 'dark', false);
   document.addEventListener('DOMContentLoaded', function () { setTheme(root.dataset.theme, false); });
 })();

@@ -52,6 +52,7 @@ const celebrations = readFileSync(join(root, 'js/celebrations.js'), 'utf8');
 const presence = readFileSync(join(root, 'js/presence.js'), 'utf8');
 const supabaseConfig = readFileSync(join(root, 'api/supabase-config.js'), 'utf8');
 const presencePolicies = readFileSync(join(root, 'supabase/presence_policies.sql'), 'utf8');
+const theme = readFileSync(join(root, 'js/theme.js'), 'utf8');
 const scripts = [...html.matchAll(/<script[^>]+src="([^"]+)"/g)].map(match => match[1]);
 const order = ['js/firebase-config.js', 'js/utils.js', 'js/modal.js', 'js/ads.js', 'js/auth.js', 'js/chat.js', 'js/presence.js', 'js/fcm.js', 'js/audio.js', 'js/share.js', 'js/admin.js', 'js/celebrations.js', 'js/app.js'];
 const positions = order.map(file => scripts.indexOf(file));
@@ -60,6 +61,9 @@ if (!positions.every((position, index) => index === 0 || position > positions[in
   throw new Error('Application scripts are loaded in an unsafe order');
 }
 if (!html.includes('lang="ar"') || !html.includes('dir="rtl"')) throw new Error('Arabic RTL document metadata is missing');
+if (!html.includes("localStorage.getItem('souq-aldeir-theme') === 'light' ? 'light' : 'dark'") || !theme.includes("setTheme(savedTheme === 'light' ? 'light' : 'dark', false)")) {
+  throw new Error('Dark mode must be the default unless a user explicitly selected light mode');
+}
 if (!html.includes('href="/favicon.ico"')) throw new Error('Stable favicon link is missing');
 if (!html.includes('serviceWorker.register')) throw new Error('PWA service worker registration is missing');
 if (!html.includes('@supabase/supabase-js@2.117.3') || !html.includes('js/presence.js')) throw new Error('Supabase Realtime client or Presence module is missing');
@@ -266,7 +270,7 @@ if (!rules.includes('get(/databases/$(database)/documents/users/$(request.auth.u
 if (!rules.includes("hasOnly(['name', 'email', 'phone', 'phoneNormalized', 'blockedUids', 'fcmTokens'])")) throw new Error('User update fields are not restricted');
 if (!rules.includes('match /featureNotices/{noticeId}') || !rules.includes("affectedKeys().hasOnly(['shown', 'shownAt'])")) throw new Error('Feature notice access rules are missing or too broad');
 if (!rules.includes('match /recoveryRequests/{requestId}')) throw new Error('Recovery request rules are missing');
-if (!sw.includes("souq-aldeir-v19-audio-fast") || !sw.includes("/css/style.css") || !sw.includes("/js/presence.js") || !sw.includes("/js/celebrations.js") || !sw.includes("/js/fcm.js") || !sw.includes("/js/audio.js") || !sw.includes("/icons/icon-192.png")) throw new Error('Service worker cache version is stale');
+if (!sw.includes("souq-aldeir-v20-dark-default") || !sw.includes("/css/style.css") || !sw.includes("/js/presence.js") || !sw.includes("/js/celebrations.js") || !sw.includes("/js/fcm.js") || !sw.includes("/js/audio.js") || !sw.includes("/js/theme.js") || !sw.includes("/icons/icon-192.png")) throw new Error('Service worker cache version is stale');
 if (!rules.includes('request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants')) throw new Error('Chat participant rule is missing');
 if (rules.includes("affectedKeys().hasOnly(['views'])")) throw new Error('Anonymous view mutation rule must be removed');
 if (!rules.includes("hasAny(['userEmail', 'role', 'banned', 'views', 'videoUrl'])")) throw new Error('Ad create fields are not restricted');

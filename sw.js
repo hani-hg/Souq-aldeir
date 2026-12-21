@@ -3,7 +3,7 @@
    Strategy: Cache-first for static assets, network-first for data.
    ============================================================ */
 
-const CACHE = 'souq-aldeir-v19-audio-fast';
+const CACHE = 'souq-aldeir-v20-dark-default';
 const STATIC = [
   '/',
   '/index.html',
@@ -19,6 +19,7 @@ const STATIC = [
   '/js/presence.js',
   '/js/fcm.js',
   '/js/audio.js',
+  '/js/theme.js',
   '/privacy.html',
   '/firebase-messaging-sw.js',
   '/js/share.js',
