@@ -104,6 +104,8 @@ body{background:var(--bg);color:var(--dark);padding-top:env(safe-area-inset-top)
 .ad-fav{position:absolute;top:7px;right:7px;background:rgba(255,255,255,.9);border:none;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:.82em;cursor:pointer;color:#ccc;}
 .ad-fav.liked{color:var(--red);}
 .ad-cat-badge{position:absolute;bottom:6px;left:6px;background:rgba(21,101,192,.82);color:#fff;font-size:.62em;font-weight:700;padding:2px 8px;border-radius:20px;}
+.ad-expired-badge{position:absolute;top:42px;right:7px;background:rgba(120,53,15,.92);color:#fff;font-size:.62em;font-weight:800;padding:2px 8px;border-radius:20px;z-index:1;}
+.ad-expired-label{display:inline-block;margin-right:6px;background:#fff3e0;color:#9a4d00;padding:3px 9px;border-radius:20px;font-size:.72em;font-weight:800;}
 .ad-body{padding:8px 10px 10px;}
 .ad-price{font-size:1.02em;font-weight:800;color:var(--green);}
 .ad-title{font-size:.83em;color:var(--dark);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:3px 0 2px;}

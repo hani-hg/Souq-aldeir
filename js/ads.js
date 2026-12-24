@@ -81,6 +81,11 @@ function isPublicAd(ad) {
   return ad.moderationStatus === 'approved';
 }
 
+function isExpiredAd(ad) {
+  const ms = ad.expiresAt?.toMillis ? ad.expiresAt.toMillis() : (ad.expiresAt?.seconds ? ad.expiresAt.seconds * 1000 : 0);
+  return ms > 0 && ms <= Date.now();
+}
+
 async function loadAds() {
   const g = document.getElementById('adsGrid');
   if (!g) return;
@@ -90,10 +95,9 @@ async function loadAds() {
   try {
     const publicQuery = db.collection('ads')
       .where('moderationStatus', '==', 'approved')
-      .limit(40)
       .get();
     const ownerQuery = currentUser
-      ? db.collection('ads').where('userId', '==', currentUser.uid).limit(40).get()
+      ? db.collection('ads').where('userId', '==', currentUser.uid).get()
       : Promise.resolve({ docs: [] });
     const [publicSnap, ownerSnap] = await Promise.race([
       Promise.all([publicQuery, ownerQuery]),
@@ -118,11 +122,6 @@ async function loadAds() {
       db.collection('ads').doc(id).update({ featured: false }).catch(() => {});
       const ad = allAds.find(a => a.id === id);
       if (ad) ad.featured = false;
-    });
-    allAds = allAds.filter(a => {
-      if (!a.expiresAt) return true;
-      const ms = a.expiresAt.toMillis ? a.expiresAt.toMillis() : (a.expiresAt.seconds * 1000);
-      return ms > now;
     });
     buildSlider(allAds.filter(a => a.featured && isPublicAd(a)));
     applyFilter();
@@ -176,6 +175,7 @@ function renderAds(list) {
         ${cover ? `<img class="ad-img" src="${escapeHtml(optimizedMediaUrl(cover, 640, 420))}" alt="${escapeHtml(ad.title)}" loading="lazy" decoding="async">` : `<div class="ad-no-img"><i class="fa fa-image"></i></div>`}
         <button class="ad-fav ${favorites.has(ad.id) ? 'liked' : ''}" onclick="event.stopPropagation();toggleFav('${ad.id}',this)"><i class="fa fa-heart"></i></button>
         ${ad.category ? `<span class="ad-cat-badge">${escapeHtml(ad.category)}</span>` : ''}
+        ${isExpiredAd(ad) ? '<span class="ad-expired-badge">انتهت المدة</span>' : ''}
         ${photoCount > 1 ? `<span style="position:absolute;bottom:6px;right:6px;background:rgba(0,0,0,.6);color:#fff;font-size:.62em;font-weight:700;padding:2px 7px;border-radius:20px">${photoCount}</span>` : ''}
       </div>
       <div class="ad-body">
@@ -227,7 +227,7 @@ function openDetail(id) {
   const phoneHidden = ad.hidePhone === true;
   const phoneValue = phoneHidden ? '' : String(ad.phone || '').trim();
   const expiresMs = ad.expiresAt?.toMillis ? ad.expiresAt.toMillis() : (ad.expiresAt?.seconds ? ad.expiresAt.seconds * 1000 : 0);
-  const renewalWindow = expiresMs > Date.now() && expiresMs - Date.now() <= 2 * 86400000;
+  const renewalWindow = ad.moderationStatus === 'approved' && expiresMs > 0 && expiresMs - Date.now() <= 2 * 86400000;
   const phoneHref = phoneValue.replace(/[^+\d]/g, '');
   const whatsappHref = phoneHref.replace(/^00/, '+');
   document.getElementById('detailContent').innerHTML = `
@@ -236,6 +236,7 @@ function openDetail(id) {
       : (images.length === 1 ? `${/* safeMediaUrl(images[0]) is enforced inside optimizedMediaUrl */ optimizedMediaUrl(images[0], 1200) ? `<img class="detail-img" src="${escapeHtml(optimizedMediaUrl(images[0], 1200))}" decoding="async" alt="${escapeHtml(ad.title)}">` : ''}` : '')}
     ${ad.featured ? '<div style="color:var(--gold);font-weight:800;margin-bottom:6px">⭐ إعلان مميز</div>' : ''}
     <span style="background:var(--blue-light);color:var(--blue);padding:3px 10px;border-radius:20px;font-size:.78em;font-weight:700">${escapeHtml(ad.category)}</span>
+    ${isExpiredAd(ad) ? '<span class="ad-expired-label">انتهت مدة العرض</span>' : ''}
     <h3 style="font-size:1.1em;font-weight:800;margin:10px 0 4px">${escapeHtml(ad.title)}</h3>
     <div class="detail-price">${formatPrice(ad)}</div>
     <p class="detail-desc">${escapeHtml(ad.description).replace(/\n/g, '<br>')}</p>
@@ -248,7 +249,7 @@ function openDetail(id) {
       ${phoneHidden ? `<div class="info-row" style="color:var(--gray)"><i class="fa fa-user-shield"></i><span>اختار المعلن إخفاء رقم الهاتف لخصوصية أكبر</span></div>` : (phoneValue ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn btn-blue" onclick="revealAdPhone('${escapeHtml(ad.id)}','${escapeHtml(phoneValue)}')"><i class="fa fa-eye"></i> إظهار الرقم</button><a href="https://wa.me/${escapeHtml(whatsappHref.replace(/[^+\d]/g, '').replace(/^\+/, ''))}" target="_blank" rel="noopener noreferrer" class="btn btn-outline"><i class="fab fa-whatsapp"></i> واتساب</a></div>` : '')}
     <div style="margin-top:10px"><button class="btn btn-outline btn-sm" onclick="shareAd('${escapeHtml(ad.id)}')"><i class="fa fa-share-nodes"></i> مشاركة الإعلان</button></div>
     ${!isOwner && currentUser ? `<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-blue btn-sm" onclick="startChat('${escapeHtml(ad.id)}','${escapeHtml(ad.userId)}')"><i class="fa fa-comment-dots"></i> راسل البائع</button><button class="btn btn-outline btn-sm" style="border-color:var(--red);color:var(--red)" onclick="reportAd('${escapeHtml(ad.id)}')"><i class="fa fa-flag"></i> إبلاغ عن الإعلان</button><button class="btn btn-outline btn-sm" style="border-color:var(--red);color:var(--red)" onclick="reportUser('${escapeHtml(ad.userId)}','${escapeHtml(ad.userName || '')}')"><i class="fa fa-user-slash"></i> إبلاغ عن المستخدم</button></div>` : ''}
-    ${isOwner ? `<div class="action-btns"><button class="btn btn-blue btn-sm" onclick="closeModal('detailModal');openEdit('${ad.id}')"><i class="fa fa-edit"></i> تعديل</button><button class="btn btn-red btn-sm" onclick="confirmDelete('${ad.id}')"><i class="fa fa-trash"></i> حذف</button></div>${renewalWindow ? `<button class="btn btn-orange btn-sm" style="margin-top:8px" onclick="renewAd('${escapeHtml(ad.id)}')"><i class="fa fa-rotate-right"></i> تجديد الإعلان 20 يومًا</button><small style="display:block;color:var(--gray);margin-top:5px">يمكن التجديد خلال آخر يومين فقط، وستبقى الصور كما هي.</small>` : ''}` : ''}
+    ${isOwner ? `<div class="action-btns"><button class="btn btn-blue btn-sm" onclick="closeModal('detailModal');openEdit('${ad.id}')"><i class="fa fa-edit"></i> تعديل</button><button class="btn btn-red btn-sm" onclick="confirmDelete('${ad.id}')"><i class="fa fa-trash"></i> حذف</button></div>${renewalWindow ? `<button class="btn btn-orange btn-sm" style="margin-top:8px" onclick="renewAd('${escapeHtml(ad.id)}')"><i class="fa fa-rotate-right"></i> تجديد الإعلان 20 يومًا</button><small style="display:block;color:var(--gray);margin-top:5px">يمكن التجديد خلال آخر يومين أو في أي وقت بعد الانتهاء.</small>` : ''}` : ''}
     ${canAdmin && !isOwner ? `<div class="action-btns" style="margin-top:6px"><button class="btn btn-red btn-sm" onclick="adminDeleteAd('${ad.id}')"><i class="fa fa-trash"></i> حذف (مدير)</button><button class="btn btn-outline btn-sm" onclick="adminToggleFeatured('${ad.id}',${!!ad.featured})">${ad.featured ? 'إلغاء التمييز' : '⭐ تمييز'}</button></div>` : ''}
     ${renderSellerOtherAdsHtml(ad)}
   `;
@@ -257,7 +258,7 @@ function openDetail(id) {
 
 async function renewAd(adId) {
   if (!currentUser || !adId) return;
-  if (!confirm('سيتم تمديد الإعلان 20 يومًا إضافية مع الإبقاء على صوره. هل تريد المتابعة؟')) return;
+  if (!confirm('سيتم تمديد الإعلان 20 يومًا إضافية. هل تريد المتابعة؟')) return;
   try {
     const token = await currentUser.getIdToken(true);
     const response = await fetch('/api/renew-ad', {

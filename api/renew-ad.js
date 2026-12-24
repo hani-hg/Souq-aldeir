@@ -23,19 +23,13 @@ export default async function handler(req, res) {
     if (!snap.exists) return res.status(404).json({ error: 'ad_not_found' });
     const ad = snap.data() || {};
     if (ad.userId !== actor.uid) return res.status(403).json({ error: 'Not the ad owner' });
-    const hasImages = (Array.isArray(ad.images) && ad.images.some(url => typeof url === 'string' && url.trim()))
-      || (typeof ad.imageUrl === 'string' && ad.imageUrl.trim());
-    if (ad.mediaDeletedAt || !hasImages) {
-      return res.status(409).json({ error: 'ad_images_missing' });
-    }
-
     const expiresMs = ad.expiresAt?.toMillis?.() || (Number(ad.expiresAt?.seconds || 0) * 1000);
     const remaining = expiresMs - Date.now();
-    if (!expiresMs || remaining <= 0 || remaining > RENEWAL_WINDOW_MS) {
+    if (!expiresMs || remaining > RENEWAL_WINDOW_MS) {
       return res.status(400).json({ error: 'renewal_available_only_in_last_two_days' });
     }
 
-    const nextExpiry = new Date(expiresMs + RENEWAL_DAYS * DAY_MS);
+    const nextExpiry = new Date(Math.max(Date.now(), expiresMs) + RENEWAL_DAYS * DAY_MS);
     await ref.update({
       expiresAt: nextExpiry,
       durationDays: RENEWAL_DAYS,
