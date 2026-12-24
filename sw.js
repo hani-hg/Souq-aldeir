@@ -3,7 +3,7 @@
    Strategy: Cache-first for static assets, network-first for data.
    ============================================================ */
 
-const CACHE = 'souq-aldeir-v20-dark-default';
+const CACHE = 'souq-aldeir-v21-expired-ads-visible';
 const STATIC = [
   '/',
   '/index.html',
