@@ -206,6 +206,7 @@ if (usersSetIdx < 0 || phoneIdxCreateIdx < 0 || usersSetIdx > phoneIdxCreateIdx)
 const ads = readFileSync(join(root, 'js/ads.js'), 'utf8');
 const firestoreRules = readFileSync(join(root, 'firestore.rules'), 'utf8');
 const admin = readFileSync(join(root, 'js/admin.js'), 'utf8');
+const renewalApi = readFileSync(join(root, 'api/renew-ad.js'), 'utf8');
 const chat = readFileSync(join(root, 'js/chat.js'), 'utf8');
 const app = readFileSync(join(root, 'js/app.js'), 'utf8');
 if (!ads.includes('window.CATS = CATS') || !ads.includes('async function loadCategoriesFromFirestore')) {
@@ -237,6 +238,9 @@ if (!ads.includes("where('userId', '==', currentUser.uid)")) throw new Error('Ow
 if (!admin.includes('adminSetAdModerationStatus')) throw new Error('Admin moderation controls are missing');
 if (!admin.includes('function adminRenewAd') || !admin.includes('title="تجديد 20 يومًا"') || !admin.includes('renewedAt: firebase.firestore.FieldValue.serverTimestamp()')) {
   throw new Error('Admin user-ad renewal controls are missing');
+}
+if (!admin.includes('صور الإعلان حُذفت بعد انتهاء مدته') || !renewalApi.includes("error: 'ad_images_missing'") || !renewalApi.includes('!hasImages')) {
+  throw new Error('Ads whose image assets were cleaned must not be renewed without replacement photos');
 }
 if (ads.includes("doc(id).update({ views:") || ads.includes('countVisitOnce();')) throw new Error('Client-side view/visit counters must not write directly');
 if (!admin.includes('function deleteUserAccount')) throw new Error('Admin user deletion is missing');

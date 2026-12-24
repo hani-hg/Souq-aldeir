@@ -434,6 +434,7 @@ function applyAdsFilter() {
             const now   = Date.now();
             const expired = ad.expiresAt && (ad.expiresAt.toMillis?ad.expiresAt.toMillis():(ad.expiresAt.seconds||0)*1000) < now;
             const moderation = ad.moderationStatus || 'approved';
+            const hasImages = !ad.mediaDeletedAt && ((Array.isArray(ad.images) && ad.images.some(url => typeof url === 'string' && url.trim())) || (typeof ad.imageUrl === 'string' && ad.imageUrl.trim()));
             return `<tr>
               <td>
                 <div style="display:flex;align-items:center;gap:8px">
@@ -462,7 +463,7 @@ function applyAdsFilter() {
                 <div style="display:flex;gap:4px">
                   <button class="icon-btn" title="عرض" onclick="openDetail('${ad.id}')"
                     style="background:#e3f2fd;color:var(--blue)"><i class="fa fa-eye"></i></button>
-                  ${moderation === 'approved' && ad.userId ? `<button class="icon-btn" title="تجديد 20 يومًا" style="background:#fff3e0;color:#ef6c00" onclick="adminRenewAd('${ad.id}')"><i class="fa fa-rotate-right"></i></button>` : ''}
+                  ${moderation === 'approved' && ad.userId ? (hasImages ? `<button class="icon-btn" title="تجديد 20 يومًا" style="background:#fff3e0;color:#ef6c00" onclick="adminRenewAd('${ad.id}')"><i class="fa fa-rotate-right"></i></button>` : `<button class="icon-btn" title="صور الإعلان محذوفة؛ اطلب من صاحبه إعادة نشره بصور جديدة" style="background:#ffebee;color:#c62828" onclick="showToast('صور الإعلان محذوفة؛ اطلب من صاحبه إعادة نشره بصور جديدة','bad')"><i class="fa fa-image"></i></button>`) : ''}
                   ${moderation === 'pending' ? `<button class="icon-btn" title="موافقة" style="background:#e8f5e9;color:#2e7d32" onclick="adminSetAdModerationStatus('${ad.id}','approved')"><i class="fa fa-check"></i></button><button class="icon-btn" title="رفض" style="background:#ffebee;color:#c62828" onclick="adminSetAdModerationStatus('${ad.id}','rejected')"><i class="fa fa-ban"></i></button>` : `<button class="icon-btn ${ad.featured?'':'edit'}" title="${ad.featured?'إلغاء التمييز':'تمييز'}" style="${ad.featured?'background:var(--gold-light);color:#7a5000':''}" onclick="adminToggleFeatured('${ad.id}',${!!ad.featured})">${ad.featured?'★':'☆'}</button>`}
                   <button class="icon-btn del" title="حذف" onclick="adminDeleteAdConfirm('${ad.id}')">
                     <i class="fa fa-trash"></i></button>
@@ -483,6 +484,11 @@ async function adminRenewAd(adId) {
   const ad = adminAdsAllCache.find(item => item.id === adId);
   if (!ad || !ad.userId || (ad.moderationStatus || 'approved') !== 'approved') {
     showToast('يمكن تجديد إعلانات المستخدمين المعتمدة فقط', 'bad');
+    return;
+  }
+  const hasImages = !ad.mediaDeletedAt && ((Array.isArray(ad.images) && ad.images.some(url => typeof url === 'string' && url.trim())) || (typeof ad.imageUrl === 'string' && ad.imageUrl.trim()));
+  if (!hasImages) {
+    showToast('صور الإعلان حُذفت بعد انتهاء مدته؛ اطلب من صاحبه إعادة نشره بصور جديدة.', 'bad');
     return;
   }
   if (!confirm('سيُمدَّد الإعلان 20 يومًا إضافية. وإذا كان منتهيًا فسيبدأ التمديد من اليوم. هل تريد المتابعة؟')) return;

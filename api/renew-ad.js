@@ -23,6 +23,11 @@ export default async function handler(req, res) {
     if (!snap.exists) return res.status(404).json({ error: 'ad_not_found' });
     const ad = snap.data() || {};
     if (ad.userId !== actor.uid) return res.status(403).json({ error: 'Not the ad owner' });
+    const hasImages = (Array.isArray(ad.images) && ad.images.some(url => typeof url === 'string' && url.trim()))
+      || (typeof ad.imageUrl === 'string' && ad.imageUrl.trim());
+    if (ad.mediaDeletedAt || !hasImages) {
+      return res.status(409).json({ error: 'ad_images_missing' });
+    }
 
     const expiresMs = ad.expiresAt?.toMillis?.() || (Number(ad.expiresAt?.seconds || 0) * 1000);
     const remaining = expiresMs - Date.now();
