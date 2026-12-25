@@ -345,7 +345,7 @@ for (const route of ['config', 'subscriptions', 'published', 'reminders']) {
   }
 }
 if (!webPushConfigApi.includes('NEXT_PUBLIC_VAPID_PUBLIC_KEY') || !webPushConfigApi.includes('VAPID_PRIVATE_KEY') || webPushConfigApi.includes('json({ publicKey, privateKey') || webPushConfigApi.includes('json({ publicKey, VAPID_PRIVATE_KEY')) throw new Error('Public push config must never expose the VAPID private key');
-if (!webPushLibrary.includes('createRequire') || !webPushLibrary.includes('web-push') || !webPushLibrary.includes('VAPID_PRIVATE_KEY')) throw new Error('Web Push library must use a compatible ESM import and server-only VAPID secrets');
+if (!webPushLibrary.includes("import * as webPush from 'web-push'") || webPushLibrary.includes('createRequire') || !webPushLibrary.includes('VAPID_PRIVATE_KEY')) throw new Error('Web Push library must use a compatible ESM import and server-only VAPID secrets');
 if (!webPushLibrary.includes('fcm.googleapis.com') || !webPushLibrary.includes('updates.push.services.mozilla.com') || !webPushLibrary.includes('push.apple.com')) throw new Error('Push endpoint validation must allow only trusted push-service hosts');
 if (!webPushSubscriptionApi.includes('verifyFirebaseIdToken') || !webPushSubscriptionApi.includes('pushSubscriptions')) throw new Error('Push subscription API must authenticate users and store subscriptions server-side');
 if (!webPushSubscriptionApi.includes('FALLBACK_CATEGORIES') || !webPushSubscriptionApi.includes("doc('categories')") || !auth.includes("String(input.value || '').trim()")) throw new Error('Push preferences must store the actual market category names');

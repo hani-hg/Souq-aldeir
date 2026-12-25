@@ -1,9 +1,7 @@
 import crypto from 'node:crypto';
-import { createRequire } from 'node:module';
+import * as webPush from 'web-push';
 import { firebaseFirestore } from './firebase-admin.js';
 
-const require = createRequire(import.meta.url);
-const webPush = require('web-push');
 const MAX_PAYLOAD_BYTES = 4096;
 const ALLOWED_HOSTS = new Set(['fcm.googleapis.com', 'updates.push.services.mozilla.com']);
 
