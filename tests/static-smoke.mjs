@@ -21,6 +21,12 @@ const requiredFiles = [
   'server/index.js',
   'api/password-reset.js',
   'api/cleanup-expired.js',
+  'api/push-config.js',
+  'api/push-subscriptions.js',
+  'api/push-ad-published.js',
+  'api/push-reminders.js',
+  'api/_lib/web-push.js',
+  'web-push/sw.js',
   'reset-password.html',
   'js/reset-password.js',
   'terms.html',
@@ -319,5 +325,36 @@ if (firebaseConfig.firestore?.indexes !== 'firestore.indexes.json') throw new Er
 const firestoreIndexes = JSON.parse(readFileSync(join(root, 'firestore.indexes.json'), 'utf8'));
 if (!firestoreIndexes.indexes.some(index => index.collectionGroup === 'users' && index.fields.some(field => field.fieldPath === 'role') && index.fields.some(field => field.fieldPath === 'banned'))) throw new Error('User role/status composite index is missing');
 if (firebaseConfig.storage?.rules !== 'storage.rules') throw new Error('Storage rules are not wired in firebase.json');
+
+const webPushConfigApi = readFileSync(join(root, 'api/push-config.js'), 'utf8');
+const webPushSubscriptionApi = readFileSync(join(root, 'api/push-subscriptions.js'), 'utf8');
+const webPushPublishedApi = readFileSync(join(root, 'api/push-ad-published.js'), 'utf8');
+const webPushReminderApi = readFileSync(join(root, 'api/push-reminders.js'), 'utf8');
+const webPushLibrary = readFileSync(join(root, 'api/_lib/web-push.js'), 'utf8');
+const webPushWorker = readFileSync(join(root, 'web-push/sw.js'), 'utf8');
+const vercelCron = vercelConfig.crons?.find(cron => cron.path === '/api/push-reminders');
+if (!vercelCron || vercelCron.schedule !== '0 6 * * *') throw new Error('Web Push expiry reminders must use a once-daily Vercel Cron');
+if (!webPushConfigApi.includes('NEXT_PUBLIC_VAPID_PUBLIC_KEY') || !webPushConfigApi.includes('VAPID_PRIVATE_KEY') || webPushConfigApi.includes('json({ publicKey, privateKey') || webPushConfigApi.includes('json({ publicKey, VAPID_PRIVATE_KEY')) throw new Error('Public push config must never expose the VAPID private key');
+if (!webPushLibrary.includes('createRequire') || !webPushLibrary.includes('web-push') || !webPushLibrary.includes('VAPID_PRIVATE_KEY')) throw new Error('Web Push library must use a compatible ESM import and server-only VAPID secrets');
+if (!webPushLibrary.includes('fcm.googleapis.com') || !webPushLibrary.includes('updates.push.services.mozilla.com') || !webPushLibrary.includes('push.apple.com')) throw new Error('Push endpoint validation must allow only trusted push-service hosts');
+if (!webPushSubscriptionApi.includes('verifyFirebaseIdToken') || !webPushSubscriptionApi.includes('pushSubscriptions')) throw new Error('Push subscription API must authenticate users and store subscriptions server-side');
+if (!webPushSubscriptionApi.includes('FALLBACK_CATEGORIES') || !webPushSubscriptionApi.includes("doc('categories')") || !auth.includes("String(input.value || '').trim()")) throw new Error('Push preferences must store the actual market category names');
+if (!webPushPublishedApi.includes('customClaims?.admin !== true') || !webPushPublishedApi.includes("moderationStatus !== 'approved'") || !webPushPublishedApi.includes('pushEvents')) throw new Error('Category announcement API must verify an admin and an approved ad with idempotency');
+if (!webPushReminderApi.includes('CRON_SECRET') || !webPushReminderApi.includes('renewalReminders') || !webPushReminderApi.includes('Timestamp.fromMillis')) throw new Error('Renewal reminder cron must be secret-protected, opt-in, and limited to due expiry windows');
+if (!webPushWorker.includes("addEventListener('push'") || !webPushWorker.includes("addEventListener('notificationclick'") || !webPushWorker.includes('openWindow')) throw new Error('Web Push worker must handle push and safe notification clicks');
+if (!firestoreRules.includes('match /pushSubscriptions/{subscriptionId}') || !firestoreRules.includes('match /pushEvents/{eventId}')) throw new Error('Web Push private collections must be covered by Firestore rules');
+if (!auth.includes('web-push/sw.js') || !auth.includes('Notification.requestPermission') || !auth.includes('16.4') || !auth.includes('الشاشة الرئيسية')) throw new Error('Web Push preferences must explain iOS support and use a distinct consent flow');
+if (!admin.includes('/api/push-ad-published') || !admin.includes('adId')) throw new Error('Approval flow must request a category push only after moderation');
+if (!renewalApi.includes('webPushRenewalNoticeSentAt') || !renewalApi.includes('webPushExpiredNoticeSentAt')) throw new Error('Renewing an ad must reset both one-time reminder markers');
+if (!readFileSync(join(root, '.env.example'), 'utf8').includes('NEXT_PUBLIC_VAPID_PUBLIC_KEY=') || !readFileSync(join(root, '.env.example'), 'utf8').includes('VAPID_PRIVATE_KEY=')) throw new Error('VAPID environment variables must be documented without real secrets');
+if (!firestoreIndexes.indexes.some(index => index.collectionGroup === 'ads' && index.fields.some(field => field.fieldPath === 'expiresAt')) || !firestoreIndexes.indexes.some(index => index.collectionGroup === 'pushSubscriptions' && index.fields.some(field => field.fieldPath === 'renewalReminders'))) throw new Error('Firestore indexes for expiry reminders are missing');
+if (!privacy.includes('إشعارات الويب الاختيارية') || !privacy.includes('إلغاء الاشتراك')) throw new Error('Privacy policy must describe opt-in web push data and opt-out');
+if (!fcm.includes('getToken') || !fcm.includes('enablePushNotifications')) throw new Error('Existing FCM implementation must remain intact alongside Web Push');
+const webPushEnableStart = auth.indexOf('async function enableWebPush()');
+const webPushPermissionAt = auth.indexOf('Notification.requestPermission()', webPushEnableStart);
+const webPushConfigFetchAt = auth.indexOf("fetch('/api/push-config'", webPushEnableStart);
+const webPushPermissionLine = auth.lastIndexOf('\n', webPushPermissionAt);
+const webPushPrePermission = auth.slice(webPushEnableStart, webPushPermissionLine);
+if (webPushPermissionAt < 0 || /\bawait\b|fetch\(/.test(webPushPrePermission) || webPushConfigFetchAt < webPushPermissionAt) throw new Error('Notification permission must be requested directly from the user action before network awaits');
 
 console.log(`Static smoke checks passed (${requiredFiles.length} required files, ${scripts.length} scripts).`);

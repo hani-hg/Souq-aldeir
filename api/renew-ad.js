@@ -33,7 +33,9 @@ export default async function handler(req, res) {
     await ref.update({
       expiresAt: nextExpiry,
       durationDays: RENEWAL_DAYS,
-      renewedAt: new Date()
+      renewedAt: new Date(),
+      webPushRenewalNoticeSentAt: null,
+      webPushExpiredNoticeSentAt: null
     });
     return res.status(200).json({ ok: true, expiresAt: nextExpiry.toDate().toISOString() });
   } catch (error) {

@@ -10,6 +10,7 @@ let googleProfilePending = false;
 let googleAuthBusy = false;
 let myInboxMessages = [];
 let myInboxUnsubscribe = null;
+let webPushDialogReturnFocus = null;
 
 function stopMyInboxListener() {
   if (myInboxUnsubscribe) myInboxUnsubscribe();
@@ -620,6 +621,162 @@ async function ackWarning(warningId) {
   updateWarningBadge(); openDashboard();
 }
 
+/* ── Independent Web Push settings (does not replace Firebase FCM) ── */
+function webPushPrefsKey() { return `souq_webpush_prefs_${currentUser?.uid || 'guest'}`; }
+function readWebPushPrefs() {
+  try { return JSON.parse(localStorage.getItem(webPushPrefsKey()) || '{}'); } catch (_) { return {}; }
+}
+function webPushStatus(message, isError = false) {
+  const node = document.getElementById('webPushStatus');
+  if (node) { node.textContent = message; node.classList.toggle('is-error', isError); }
+}
+function webPushBase64UrlToBytes(value) {
+  const normalized = String(value).replace(/-/g, '+').replace(/_/g, '/');
+  const raw = atob(normalized + '='.repeat((4 - normalized.length % 4) % 4));
+  return Uint8Array.from(raw, char => char.charCodeAt(0));
+}
+function waitForWebPushWorker(registration) {
+  if (registration.active?.state === 'activated') return Promise.resolve(registration);
+  const worker = registration.installing || registration.waiting;
+  if (!worker) return Promise.reject(new Error('تعذر تشغيل عامل الإشعارات. أعد المحاولة بعد لحظات.'));
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { cleanup(); reject(new Error('انتهت مهلة تشغيل عامل الإشعارات.')); }, 10000);
+    const cleanup = () => { clearTimeout(timer); worker.removeEventListener('statechange', check); };
+    const check = () => {
+      if (registration.active?.state === 'activated' || worker.state === 'activated') { cleanup(); resolve(registration); }
+      else if (worker.state === 'redundant') { cleanup(); reject(new Error('تعذر تثبيت عامل الإشعارات.')); }
+    };
+    worker.addEventListener('statechange', check);
+    check();
+  });
+}
+async function openWebPushSettings() {
+  if (!currentUser) { openModal('authModal'); return; }
+  let dialog = document.getElementById('webPushDialog');
+  if (!dialog) {
+    const cats = (window.CATS || []).filter(cat => cat && cat.n && cat.n !== 'الكل');
+    dialog = document.createElement('section');
+    dialog.id = 'webPushDialog'; dialog.className = 'webpush-backdrop';
+    dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true');
+    dialog.setAttribute('aria-labelledby', 'webPushTitle');
+    dialog.innerHTML = `<div class="webpush-dialog" dir="rtl">
+      <button type="button" class="share-close" aria-label="إغلاق" onclick="closeWebPushSettings()">✕</button>
+      <div class="share-icon" aria-hidden="true"><i class="fa fa-bell"></i></div>
+      <h2 id="webPushTitle">إشعارات Web Push</h2>
+      <p>إعداد مستقل عن إشعارات Firebase (FCM). اختر ما ترغب في تلقيه.</p>
+      <fieldset class="webpush-cats"><legend>إشعارات الإعلانات حسب الفئة</legend>
+        ${cats.map((cat, i) => `<label><input type="checkbox" name="webPushCategory" value="${escapeHtml(cat.n)}" id="webPushCat${i}"> ${escapeHtml(cat.n)}</label>`).join('')}
+      </fieldset>
+      <label class="webpush-option"><input type="checkbox" id="webPushRenewal"> تذكيرات تجديد الإعلانات</label>
+      <p class="webpush-ios-note" id="webPushIOSNote" hidden>على iPhone وiPad: يلزم iOS 16.4 أو أحدث، وتثبيت الموقع على الشاشة الرئيسية عبر Safari (مشاركة ← إضافة إلى الشاشة الرئيسية) قبل التفعيل.</p>
+      <p id="webPushLocalState" class="field-help" aria-live="polite">جارٍ التحقق من حالة هذا الجهاز…</p>
+      <div id="webPushStatus" class="webpush-status" aria-live="polite" role="status"></div>
+      <div class="webpush-actions"><button type="button" class="btn btn-blue" id="webPushEnable" onclick="enableWebPush()">تفعيل Web Push</button>
+      <button type="button" class="btn btn-outline" id="webPushDisable" onclick="disableWebPush()">إلغاء الاشتراك</button></div>
+    </div>`;
+    dialog.addEventListener('click', event => { if (event.target === dialog) closeWebPushSettings(); });
+    dialog.addEventListener('keydown', event => { if (event.key === 'Escape') closeWebPushSettings(); });
+    document.body.appendChild(dialog);
+  }
+  const prefs = readWebPushPrefs();
+  dialog.querySelectorAll('[name="webPushCategory"]').forEach(input => input.checked = Array.isArray(prefs.categories) && prefs.categories.includes(input.value));
+  document.getElementById('webPushRenewal').checked = !!prefs.renewalReminders;
+  document.getElementById('webPushIOSNote').hidden = !(/iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+  webPushDialogReturnFocus = document.activeElement;
+  dialog.hidden = false;
+  document.getElementById('webPushEnable').focus();
+  webPushStatus('');
+  await refreshWebPushState();
+}
+function closeWebPushSettings() {
+  const dialog = document.getElementById('webPushDialog');
+  if (dialog) dialog.hidden = true;
+  if (webPushDialogReturnFocus?.focus) webPushDialogReturnFocus.focus();
+}
+async function refreshWebPushState() {
+  const state = document.getElementById('webPushLocalState');
+  if (!state) return;
+  try {
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) { state.textContent = 'المتصفح لا يدعم Web Push على هذا الجهاز.'; return; }
+    const reg = await navigator.serviceWorker.getRegistration('/web-push/');
+    const subscription = reg ? await reg.pushManager.getSubscription() : null;
+    state.textContent = subscription ? 'الحالة: هذا الجهاز مشترك في Web Push.' : 'الحالة: لا يوجد اشتراك Web Push على هذا الجهاز.';
+  } catch (_) { state.textContent = 'تعذر قراءة حالة الاشتراك المحلي.'; }
+}
+function collectWebPushPrefs() {
+  const categories = [...document.querySelectorAll('[name="webPushCategory"]:checked')]
+    .map(input => String(input.value || '').trim()).filter(Boolean);
+  return { categories: [...new Set(categories)], renewalReminders: !!document.getElementById('webPushRenewal')?.checked };
+}
+async function enableWebPush() {
+  if (!currentUser) { webPushStatus('يرجى تسجيل الدخول أولًا.', true); return; }
+  if (!('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) { webPushStatus('هذا المتصفح لا يدعم Web Push.', true); return; }
+  const isIOSDevice = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isInstalled = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  if (isIOSDevice && !isInstalled) { webPushStatus('على iPhone وiPad، أضف الموقع إلى الشاشة الرئيسية وافتحه منه قبل تفعيل الإشعارات.', true); return; }
+  // Keep the permission prompt in the direct click call, before network or worker activity.
+  let permission;
+  try { permission = await Notification.requestPermission(); }
+  catch (_) { webPushStatus('تعذر طلب إذن الإشعارات. جرّب من متصفح يدعمها.', true); return; }
+  if (permission !== 'granted') { webPushStatus('لم تمنح إذن الإشعارات. يمكنك تغييره من إعدادات المتصفح.', true); return; }
+  const button = document.getElementById('webPushEnable'); if (button) button.disabled = true;
+  try {
+    const configResponse = await fetch('/api/push-config', { headers: { Accept: 'application/json' } });
+    const config = await configResponse.json().catch(() => ({}));
+    if (!configResponse.ok) throw new Error(config.message || 'تعذر تحميل إعدادات الإشعارات.');
+    const publicKey = config.publicKey || config.vapidPublicKey || config.applicationServerKey;
+    if (!publicKey) throw new Error('مفتاح Web Push العام غير متاح.');
+    const registration = await navigator.serviceWorker.register('/web-push/sw.js', { scope: '/web-push/' });
+    await waitForWebPushWorker(registration);
+    let subscription = await registration.pushManager.getSubscription();
+    if (!subscription) subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: webPushBase64UrlToBytes(publicKey) });
+    const preferences = collectWebPushPrefs();
+    const token = await currentUser.getIdToken();
+    const response = await fetch('/api/push-subscriptions', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ subscription: subscription.toJSON(), categories: preferences.categories, renewalReminders: preferences.renewalReminders }) });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.message || 'تعذر حفظ اشتراك Web Push.');
+    try { localStorage.setItem(webPushPrefsKey(), JSON.stringify(preferences)); } catch (_) {}
+    webPushStatus('تم تفعيل Web Push وحفظ تفضيلاتك.');
+    showToast('تم تفعيل إشعارات Web Push على هذا الجهاز', 'ok');
+    await refreshWebPushState();
+  } catch (error) {
+    console.warn('Web Push subscription failed:', error?.message || error);
+    webPushStatus(error.message || 'تعذر تفعيل Web Push على هذا الجهاز.', true);
+    showToast('تعذر تفعيل Web Push. تحقق من الاتصال وإعدادات المتصفح.', 'bad');
+  } finally { if (button) button.disabled = false; }
+}
+async function disableWebPush() {
+  if (!currentUser) return;
+  const button = document.getElementById('webPushDisable'); if (button) button.disabled = true;
+  try {
+    const registration = await navigator.serviceWorker.getRegistration('/web-push/');
+    const subscription = registration ? await registration.pushManager.getSubscription() : null;
+    if (!subscription) { webPushStatus('لا يوجد اشتراك لإلغائه.'); await refreshWebPushState(); return; }
+    const subscriptionJSON = subscription.toJSON();
+    let serverRemoved = false;
+    try {
+      const token = await currentUser.getIdToken();
+      const response = await fetch('/api/push-subscriptions', { method: 'DELETE', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ endpoint: subscriptionJSON.endpoint }) });
+      serverRemoved = response.ok;
+    } catch (_) {}
+    const localRemoved = await subscription.unsubscribe();
+    try { localStorage.removeItem(webPushPrefsKey()); } catch (_) {}
+    if (!serverRemoved) {
+      webPushStatus(localRemoved ? 'أُوقف الاشتراك على هذا الجهاز، لكن تعذر حذف سجل الخادم. أعد المحاولة عند توفر الاتصال.' : 'تعذر إلغاء الاشتراك. حاول مجددًا.', true);
+      showToast('تعذر تأكيد حذف الاشتراك من الخادم', 'bad');
+      await refreshWebPushState();
+      return;
+    }
+    webPushStatus(localRemoved ? 'تم إلغاء اشتراك Web Push لهذا الجهاز.' : 'حُذف الاشتراك من الخادم لكن تعذر إيقافه محليًا.', !localRemoved);
+    showToast(localRemoved ? 'تم إلغاء اشتراك Web Push على هذا الجهاز' : 'حُذف الاشتراك من الخادم', localRemoved ? 'ok' : 'bad');
+    await refreshWebPushState();
+  } catch (error) {
+    console.warn('Web Push unsubscribe failed:', error?.message || error);
+    webPushStatus(error.message || 'تعذر إلغاء اشتراك Web Push.', true);
+    showToast('تعذر إكمال إلغاء Web Push', 'bad');
+  } finally { if (button) button.disabled = false; }
+}
+
 /* ── Dashboard ── */
 async function openDashboard() {
   if (!currentUser) { openModal('authModal'); return; }
@@ -741,6 +898,7 @@ async function openDashboard() {
         <i class="fa fa-lock"></i> تغيير كلمة المرور</button>
       <button class="btn btn-outline" id="pushPermissionBtn" style="display:inline-flex" onclick="enablePushNotifications()">
         <i class="fa fa-bell"></i> تفعيل إشعارات الجهاز</button>
+      <button class="btn btn-outline" type="button" onclick="openWebPushSettings()"><i class="fa fa-bell-concierge"></i> إعدادات إشعارات Web Push</button>
       <button class="btn btn-outline" onclick="openAboutModal()">
         <i class="fa fa-circle-info"></i> عن السوق والتواصل</button>
       ${isAdmin ? `

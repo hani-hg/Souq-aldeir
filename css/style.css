@@ -570,3 +570,10 @@ html[data-theme="dark"] .admin-message-notice{background:#172b42;border-color:#2
 @media(max-width:520px){.admin-message-composer{padding:11px}.admin-message-heading{align-items:flex-start}.admin-message-result{flex-wrap:wrap}.user-inbox-heading{flex-direction:column;gap:2px}}
 
 .admin-message-hint[hidden],.admin-message-recipient-picker[hidden],#adminMessageAudienceWrap[hidden],#adminMessagePushWrap[hidden]{display:none!important}
+
+/* Accessible, isolated Web Push preferences dialog */
+.webpush-backdrop{position:fixed;inset:0;z-index:10050;background:rgba(10,16,30,.68);display:flex;align-items:center;justify-content:center;padding:16px;}
+.webpush-backdrop[hidden]{display:none!important}.webpush-dialog{position:relative;width:min(100%,480px);max-height:min(90vh,760px);overflow:auto;background:var(--white);color:var(--dark);border:1px solid var(--border);border-radius:20px;padding:24px;box-shadow:0 16px 60px rgba(0,0,0,.3);}
+.webpush-dialog h2{text-align:center;font-size:1.2rem;margin:8px 0}.webpush-dialog>p{text-align:center;color:var(--gray);font-size:.85em;line-height:1.65;margin:8px 0 14px}.webpush-cats{border:1px solid var(--border);border-radius:12px;padding:12px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:14px 0}.webpush-cats legend{padding:0 6px;font-weight:800;font-size:.86em}.webpush-cats label,.webpush-option{display:flex;align-items:center;gap:8px;font-size:.85em}.webpush-cats input,.webpush-option input{width:auto;accent-color:var(--blue)}.webpush-option{padding:10px 0}.webpush-dialog .webpush-ios-note{background:var(--gold-light);color:#684a00;border-radius:10px;padding:10px;text-align:right}.webpush-status{min-height:1.5em;margin:8px 0;color:var(--green);font-size:.85em}.webpush-status.is-error{color:var(--red)}.webpush-actions{display:flex;gap:9px}.webpush-actions .btn{flex:1}
+@media(max-width:380px){.webpush-dialog{padding:20px 14px}.webpush-cats{grid-template-columns:1fr}}
+html[data-theme="dark"] .webpush-dialog{background:var(--white);color:var(--dark)}

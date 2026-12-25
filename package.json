@@ -8,7 +8,7 @@
   },
   "scripts": {
     "start": "node server/index.js",
-    "test": "node tests/static-smoke.mjs"
+    "test": "node tests/static-smoke.mjs && node tests/web-push-smoke.mjs"
   },
   "overrides": {
     "jwks-rsa": {
@@ -21,6 +21,7 @@
     "express": "^4.21.2",
     "firebase-admin": "^14.5.0",
     "helmet": "^8.0.0",
-    "nodemailer": "^10.0.13"
+    "nodemailer": "^10.0.13",
+    "web-push": "^4.0.0"
   }
 }

@@ -7,6 +7,22 @@
         { "fieldPath": "role", "order": "ASCENDING" },
         { "fieldPath": "banned", "order": "ASCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "ads",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "moderationStatus", "order": "ASCENDING" },
+        { "fieldPath": "expiresAt", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "pushSubscriptions",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "userId", "order": "ASCENDING" },
+        { "fieldPath": "renewalReminders", "order": "ASCENDING" }
+      ]
     }
   ],
   "fieldOverrides": []

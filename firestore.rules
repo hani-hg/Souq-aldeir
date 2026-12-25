@@ -19,6 +19,15 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/users/$(uid)).data.blockedUids.hasAny([otherUid]);
     }
 
+    // Web Push endpoints, encryption keys, and delivery claims are server-only.
+    match /pushSubscriptions/{subscriptionId} {
+      allow read, write: if false;
+    }
+
+    match /pushEvents/{eventId} {
+      allow read, write: if false;
+    }
+
     match /ads/{adId} {
       // Public listing may expose approved ads only. Owners can see their own
       // pending/rejected/expired records, and admins can review all records.

@@ -1405,11 +1405,23 @@ async function adminSetAdModerationStatus(id, status) {
   const labels = { approved: 'الموافقة على الإعلان؟', rejected: 'رفض الإعلان وإخفاؤه؟', hidden: 'إخفاء الإعلان؟' };
   const note = status === 'rejected' ? (prompt('اكتب سبب رفض الإعلان (اختياري):') || 'لم يستوفِ شروط النشر').trim() : '';
   adminConfirm(labels[status], async () => {
-    await db.collection('ads').doc(id).update({ moderationStatus: status, moderationNote: note, moderationUpdatedAt: firebase.firestore.FieldValue.serverTimestamp() }).catch(() => {});
+    try {
+      await db.collection('ads').doc(id).update({ moderationStatus: status, moderationNote: note, moderationUpdatedAt: firebase.firestore.FieldValue.serverTimestamp() });
+    } catch (error) {
+      console.error('تعذر تحديث حالة الإعلان:', error);
+      showToast('تعذر تحديث حالة الإعلان', 'bad');
+      return;
+    }
     const ad = adminAdsAllCache.find(a => a.id === id);
     if (ad) {
       ad.moderationStatus = status;
       if (typeof sendPushNotification === 'function' && ad.userId) sendPushNotification(ad.userId, 'ad_moderation', status === 'approved' ? 'تم قبول إعلانك' : status === 'rejected' ? 'تم رفض إعلانك' : 'تم إخفاء إعلانك', status === 'rejected' ? (note || 'يرجى مراجعة شروط النشر') : 'يمكنك الآن مراجعة حالة إعلانك في السوق.', '/', '');
+    }
+    if (status === 'approved' && currentUser) {
+      try {
+        const token = await currentUser.getIdToken();
+        await fetch('/api/push-ad-published', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ adId: id }) });
+      } catch (error) { console.warn('Web Push ad-published request failed:', error?.message || error); }
     }
     showToast(status === 'approved' ? 'تمت الموافقة على الإعلان' : status === 'rejected' ? 'تم رفض الإعلان' : 'تم إخفاء الإعلان', 'ok');
     loadAds(); applyAdsFilter(); checkAdminNotifs();
