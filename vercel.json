@@ -5,6 +5,11 @@
       "maxDuration": 60
     }
   },
+  "rewrites": [
+    { "source": "/api/push-config", "destination": "/api/push-ad-published?pushRoute=config" },
+    { "source": "/api/push-subscriptions", "destination": "/api/push-ad-published?pushRoute=subscriptions" },
+    { "source": "/api/push-reminders", "destination": "/api/push-ad-published?pushRoute=reminders" }
+  ],
   "crons": [
     {
       "path": "/api/push-reminders",

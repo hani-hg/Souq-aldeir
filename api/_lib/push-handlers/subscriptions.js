@@ -1,5 +1,5 @@
-import { firebaseFirestore, verifyFirebaseIdToken } from './_lib/firebase-admin.js';
-import { pushSubscriptionShape, subscriptionId } from './_lib/web-push.js';
+import { firebaseFirestore, verifyFirebaseIdToken } from '../firebase-admin.js';
+import { pushSubscriptionShape, subscriptionId } from '../web-push.js';
 
 const FALLBACK_CATEGORIES = ['سيارات', 'عقارات', 'إلكترونيات', 'أدوات كهربائية', 'ملابس', 'إكسسوارات', 'أثاث', 'وظائف', 'خدمات', 'حيوانات', 'رياضة', 'طعام', 'أخرى'];
 

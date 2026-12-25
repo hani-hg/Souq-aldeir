@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { Timestamp } from 'firebase-admin/firestore';
-import { firebaseFirestore } from './_lib/firebase-admin.js';
-import { sendWebPush } from './_lib/web-push.js';
+import { firebaseFirestore } from '../firebase-admin.js';
+import { sendWebPush } from '../web-push.js';
 
 const DAY = 86400000;
 const PAGE_SIZE = 200;

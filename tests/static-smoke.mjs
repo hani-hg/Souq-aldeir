@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 
@@ -21,10 +21,11 @@ const requiredFiles = [
   'server/index.js',
   'api/password-reset.js',
   'api/cleanup-expired.js',
-  'api/push-config.js',
-  'api/push-subscriptions.js',
   'api/push-ad-published.js',
-  'api/push-reminders.js',
+  'api/_lib/push-handlers/config.js',
+  'api/_lib/push-handlers/subscriptions.js',
+  'api/_lib/push-handlers/published.js',
+  'api/_lib/push-handlers/reminders.js',
   'api/_lib/web-push.js',
   'web-push/sw.js',
   'reset-password.html',
@@ -326,14 +327,23 @@ const firestoreIndexes = JSON.parse(readFileSync(join(root, 'firestore.indexes.j
 if (!firestoreIndexes.indexes.some(index => index.collectionGroup === 'users' && index.fields.some(field => field.fieldPath === 'role') && index.fields.some(field => field.fieldPath === 'banned'))) throw new Error('User role/status composite index is missing');
 if (firebaseConfig.storage?.rules !== 'storage.rules') throw new Error('Storage rules are not wired in firebase.json');
 
-const webPushConfigApi = readFileSync(join(root, 'api/push-config.js'), 'utf8');
-const webPushSubscriptionApi = readFileSync(join(root, 'api/push-subscriptions.js'), 'utf8');
-const webPushPublishedApi = readFileSync(join(root, 'api/push-ad-published.js'), 'utf8');
-const webPushReminderApi = readFileSync(join(root, 'api/push-reminders.js'), 'utf8');
+const apiRouteFiles = readdirSync(join(root, 'api'), { withFileTypes: true }).filter(entry => entry.isFile() && entry.name.endsWith('.js'));
+if (apiRouteFiles.length > 12) throw new Error(`Vercel Hobby supports at most 12 API functions; found ${apiRouteFiles.length}`);
+const webPushDispatcher = readFileSync(join(root, 'api/push-ad-published.js'), 'utf8');
+const webPushConfigApi = readFileSync(join(root, 'api/_lib/push-handlers/config.js'), 'utf8');
+const webPushSubscriptionApi = readFileSync(join(root, 'api/_lib/push-handlers/subscriptions.js'), 'utf8');
+const webPushPublishedApi = readFileSync(join(root, 'api/_lib/push-handlers/published.js'), 'utf8');
+const webPushReminderApi = readFileSync(join(root, 'api/_lib/push-handlers/reminders.js'), 'utf8');
 const webPushLibrary = readFileSync(join(root, 'api/_lib/web-push.js'), 'utf8');
 const webPushWorker = readFileSync(join(root, 'web-push/sw.js'), 'utf8');
 const vercelCron = vercelConfig.crons?.find(cron => cron.path === '/api/push-reminders');
 if (!vercelCron || vercelCron.schedule !== '0 6 * * *') throw new Error('Web Push expiry reminders must use a once-daily Vercel Cron');
+for (const route of ['config', 'subscriptions', 'published', 'reminders']) {
+  const hasRewrite = vercelConfig.rewrites?.some(rewrite => rewrite.destination.includes(`pushRoute=${route}`));
+  if (!webPushDispatcher.includes(`${route}:`) || (route !== 'published' && !hasRewrite)) {
+    throw new Error(`Web Push route ${route} must be dispatched through the single function`);
+  }
+}
 if (!webPushConfigApi.includes('NEXT_PUBLIC_VAPID_PUBLIC_KEY') || !webPushConfigApi.includes('VAPID_PRIVATE_KEY') || webPushConfigApi.includes('json({ publicKey, privateKey') || webPushConfigApi.includes('json({ publicKey, VAPID_PRIVATE_KEY')) throw new Error('Public push config must never expose the VAPID private key');
 if (!webPushLibrary.includes('createRequire') || !webPushLibrary.includes('web-push') || !webPushLibrary.includes('VAPID_PRIVATE_KEY')) throw new Error('Web Push library must use a compatible ESM import and server-only VAPID secrets');
 if (!webPushLibrary.includes('fcm.googleapis.com') || !webPushLibrary.includes('updates.push.services.mozilla.com') || !webPushLibrary.includes('push.apple.com')) throw new Error('Push endpoint validation must allow only trusted push-service hosts');

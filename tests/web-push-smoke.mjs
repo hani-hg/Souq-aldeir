@@ -21,7 +21,7 @@ const envBefore = {
 };
 process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY = 'PUBLIC_TEST_KEY';
 process.env.VAPID_PRIVATE_KEY = 'PRIVATE_TEST_KEY_DO_NOT_RETURN';
-const configHandler = (await import('../api/push-config.js')).default;
+const configHandler = (await import('../api/_lib/push-handlers/config.js')).default;
 const response = {
   headers: {}, statusCode: 200, body: null,
   setHeader(name, value) { this.headers[name] = value; },
@@ -49,15 +49,21 @@ function apiResponse() {
     json(value) { this.body = value; return this; }
   };
 }
-const subscriptionHandler = (await import('../api/push-subscriptions.js')).default;
+const subscriptionHandler = (await import('../api/_lib/push-handlers/subscriptions.js')).default;
 const publishedHandler = (await import('../api/push-ad-published.js')).default;
-const reminderHandler = (await import('../api/push-reminders.js')).default;
+const reminderHandler = (await import('../api/_lib/push-handlers/reminders.js')).default;
 const unauthorizedSub = apiResponse();
 await subscriptionHandler({ method: 'POST', headers: {}, body: {} }, unauthorizedSub);
 assert.equal(unauthorizedSub.statusCode, 401);
 const unauthorizedPublish = apiResponse();
 await publishedHandler({ method: 'POST', headers: {}, body: { adId: 'ad-1' } }, unauthorizedPublish);
 assert.equal(unauthorizedPublish.statusCode, 401);
+const routedWrongMethod = apiResponse();
+await publishedHandler({ method: 'POST', query: { pushRoute: 'config' }, headers: {}, body: {} }, routedWrongMethod);
+assert.equal(routedWrongMethod.statusCode, 405);
+const unknownRoute = apiResponse();
+await publishedHandler({ method: 'GET', query: { pushRoute: 'unknown' }, headers: {} }, unknownRoute);
+assert.equal(unknownRoute.statusCode, 404);
 const oldCronSecret = process.env.CRON_SECRET;
 delete process.env.CRON_SECRET;
 const unauthorizedCron = apiResponse();
