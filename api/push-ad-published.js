@@ -1,13 +1,8 @@
-import publishedHandler from './_lib/push-handlers/published.js';
-import configHandler from './_lib/push-handlers/config.js';
-import subscriptionsHandler from './_lib/push-handlers/subscriptions.js';
-import remindersHandler from './_lib/push-handlers/reminders.js';
-
-const handlers = Object.freeze({
-  config: configHandler,
-  subscriptions: subscriptionsHandler,
-  published: publishedHandler,
-  reminders: remindersHandler
+const HANDLERS = Object.freeze({
+  config: () => import('./_lib/push-handlers/config.js'),
+  subscriptions: () => import('./_lib/push-handlers/subscriptions.js'),
+  published: () => import('./_lib/push-handlers/published.js'),
+  reminders: () => import('./_lib/push-handlers/reminders.js')
 });
 
 function routeFor(req) {
@@ -19,9 +14,15 @@ function routeFor(req) {
 
 export default async function handler(req, res) {
   const route = routeFor(req);
-  const selected = handlers[route];
-  if (!selected) return res.status(404).json({ error: 'Not found' });
-  return selected(req, res);
+  const loadHandler = HANDLERS[route];
+  if (!loadHandler) return res.status(404).json({ error: 'Not found' });
+  try {
+    const module = await loadHandler();
+    return await module.default(req, res);
+  } catch (error) {
+    console.error('web-push handler load failed:', route, error?.code || error?.name || 'unknown_error');
+    return res.status(503).json({ error: 'push_service_unavailable' });
+  }
 }
 
 export const config = { api: { bodyParser: { sizeLimit: '16kb' } } };
